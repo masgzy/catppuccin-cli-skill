@@ -4,6 +4,27 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-12
+
+### Fixed
+
+- Rust 参考文档：输出函数、多行渲染、边框、进度条、链接等示例按统一优先级链显式裁决（`init_color_policy` + `paint`），禁色时输出零 ANSI 纯文本；stdout/stderr 按实际写入流分别判断；表格自行执行禁色策略并删除 comfy-table 8.x 已移除的 `print_stdout()` 用法。
+- Go 参考文档：区分 lipgloss v1 renderer 与 v2 writer 输出路径，记录 termenv v0.16.0 / colorprofile v0.4.3 的环境变量差异，补逐流输出及 writer 路由示例。
+- Python 参考文档：Rich 15.0.0 使用 `color_system=None` 实现禁色零 ANSI；补环境变量行为说明、依赖规则并移除旧的未实现假设。
+- Go 示例统一通过 `resolveColorMode()` 配置逐流 renderer/writer；修复已渲染文本再次当 `fmt.Fprintf` 格式串、进度/表格 renderer 可能错配 stdout/stderr 的问题。
+- Python Rich 15 的 auto 路径将 `FORCE_COLOR` 空值与 `"0"` 视为未强制，通过公开的 `force_terminal=stream.isatty()` 按实际输出流恢复探测。
+- Rust 文档说明 `set_override` 不属于 `paint()` 路径，也不保证自定义样式自动禁色。
+- Rust 参考文档补上 owo-colors 4.4.0 / comfy-table 8.0.1 的 Rust MSRV，并澄清 paint 不做 TrueColor/256/16 色深度降级。
+- Go 参考文档注明 lipgloss v2 / colorprofile 最低 Go 版本；将特定 lipgloss 依赖组合冲突限定为 Agent 报告的具体组合，不再写成模块机制禁止共存。
+- 缩小 Rust/Go 可运行性和验证措辞，清楚分开来源报告与本机验证。
+
+### Changed
+
+- 增加针对声明依赖版本的行为核查记录；Agent 提供的测试结果与本机独立复核范围分开标注。
+- 发布包新增 `REVISION-NOTES-v1.2.1.md`，记录修改内容、验证来源与未执行项。
+- Rust 参考实现使用显式颜色分支与 `std::io::IsTerminal`，将 `supports-colors` feature 标为仅替代条件 API 时需要。
+- Go 删除无依据的 Unicode 语法说明。
+
 ## [1.2.0] - 2026-12-12
 
 ### Added
@@ -48,7 +69,8 @@
 - 增加 Shields 徽章、安装/使用说明、CC BY 4.0 项目许可和上游 palette 归属说明。
 - 在 GitHub Release 附上可直接安装的 Skill ZIP。
 
-[Unreleased]: https://github.com/masgzy/catppuccin-cli-skill/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/masgzy/catppuccin-cli-skill/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/masgzy/catppuccin-cli-skill/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/masgzy/catppuccin-cli-skill/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/masgzy/catppuccin-cli-skill/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/masgzy/catppuccin-cli-skill/compare/v1.0.0...v1.0.1

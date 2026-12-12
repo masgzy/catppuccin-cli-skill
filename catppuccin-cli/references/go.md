@@ -1,18 +1,18 @@
 # Go CLI 终端配色方案通用文档
 
-> 实测版本：github.com/catppuccin/go v0.3.0 / charm.land/lipgloss/v2 v2.1.1（2026-11-28）
-> 若版本更新，优先信任官方文档；本文档中标注为"实测"的结论需重新验证。
+> 核实版本：github.com/catppuccin/go v0.3.0 / charm.land/lipgloss/v2 v2.1.1 / github.com/charmbracelet/lipgloss v1.1.0 / termenv v0.16.0 / colorprofile v0.4.3
+> Agent 报告记录了上述版本的隔离测试；本轮复审核对关键源码/API，但未独立复跑完整 Go 依赖矩阵，具体限制见根目录修订说明。
 
 > 基于 **Catppuccin** 配色（Mocha 深色 + Latte 浅色双口味自适应）
 > 使用 **lipgloss** 实现深浅终端自适应，颜色降级由 lipgloss 自动处理
-> 适用于任意 Go CLI 项目：将 `ui/styles.go` 复制进项目即可使用，文内示例均可直接运行
-> 最后更新：2026-11-28（v2 差异与官方 Go 库 API 已按实测修正）
+> 示例覆盖 Go CLI 的常见配色路径；各代码段是 API 参考，按 v1/v2 选择并整合所需依赖、初始化和应用逻辑后使用。
+> 最后更新：2026-12-12。lipgloss v2.1.1 的 go.mod 要求 Go 1.26+，colorprofile v0.4.3 要求 Go 1.25+；选定版本后先检查工具链要求。
 
 ---
 
 ## 1. 设计原则
 
-1. **深浅终端自适应**：用 `lipgloss.AdaptiveColor{Light, Dark}` 定义颜色，根据终端背景自动切换深色/浅色两套取值，无需用户手动配置（v2 中 `AdaptiveColor` 已移至 `charm.land/lipgloss/v2/compat`；`compat.HasDarkBackground` 会向终端发 OSC 11 背景色查询，`NO_COLOR` 存在时会跳过）
+1. **深浅终端自适应**：用 `lipgloss.AdaptiveColor{Light, Dark}` 定义颜色，根据终端背景自动切换深色/浅色两套取值，无需用户手动配置（v2 中 `AdaptiveColor` 已移至 `charm.land/lipgloss/v2/compat`；`compat.HasDarkBackground` 会向终端发 OSC 11 背景色查询，`NO_COLOR` 非空时跳过）
 2. **中文（CJK）友好**：避免纯黄/纯青作前景色（CJK 笔画密集，高饱和色易糊），配合 ASCII 符号前缀（`OK` `X` `!` `i`）增强色盲可读性
 3. **降饱和粉彩**：使用 Catppuccin 的 `#a6e3a1` 而非纯 `#00FF00`，深浅终端下都不刺眼
 4. **语义清晰**：9 种语义色（标题/正文/暗淡/成功/警告/错误/路径/数字/信息）+ 1 个关键字色，所有输出通过语义样式而非裸颜色调用
@@ -66,86 +66,187 @@ const (
 )
 ```
 
-> 注：原计划用 Unicode 符号 `✓ ✗ ⚠ ℹ`，但部分 Go 解析器在 `const` 块里对某些 Unicode（如 `ℹ` U+2139）解析异常，改用 ASCII 替代，跨平台兼容性最好。
+> 注：不用 Unicode 符号 `✓ ✗ ⚠ ℹ` 与 Go 语法无关（Go 完全支持 Unicode 字面量），原因与其它语言文档一致：部分终端/字体缺字形、部分 CI 日志采集器会转成乱码。ASCII 替代跨平台兼容性最好。
 
 ## 5. 使用方法
 
-### 5.1 输出函数
+### 5.1 输出函数（v1 与 v2 的写出路径不同）
 
-在 `ui/styles.go` 提供 `Println` 和 `Printf` 两个辅助函数。
-注意：`lipgloss.Style` 本身没有 `Println/Printf` 方法，必须通过这两个函数输出：
+`lipgloss.Style` 本身没有打印方法，渲染完的字符串要写到对应的流。两个主版本的关键差异：
 
-```go
-ui.Println(ui.ErrorStyle, "X 必须指定参数")           // 输出到 stderr
-ui.Printf(ui.InfoStyle, "OK 共 %d 个\n", n)           // 格式化输出
-ui.Println(ui.TitleStyle, "标题")                     // 自动加 \n
-```
-
-### 5.2 多行渲染注意事项
-
-lipgloss 的 `Render()` 会给多行内容加 padding 使其等宽。直接 `Render("line1\nline2")` 会让 `line2` 被填充空格。`Printf` 已内部处理：拆分多行分别渲染再拼接。
-
-```go
-// 正确：内部已处理多行
-ui.Printf(ui.TitleStyle, "标题: %s\n数值: %d\n", name, n)
-
-// 错误：直接用 style.Render 会出问题
-fmt.Println(style.Render("标题: " + name + "\n数值: " + strconv.Itoa(n)))
-```
-
-### 5.3 强制启用颜色
-
-默认 lipgloss 会检测 TTY 和 `NO_COLOR` 环境变量。在管道、cron、某些 IDE 终端里颜色会被自动关闭。
-
-**v1 方案**（`termenv`）—— 在 `main.go` 强制启用：
+- **v1**（`github.com/charmbracelet/lipgloss`）：默认 renderer 的 `Render()` 按 stdout profile 降级，但它采用 termenv 原生环境语义，不自动兑现本文件的完整优先级。按本项目策略时，为 stdout/stderr 分别创建 renderer，先用 `resolveColorMode()` 决定 profile，再用对应 renderer 的 `NewStyle()` 构造样式。每个字符串只能写到与其 renderer 对应的流。
+- **v2**（`charm.land/lipgloss/v2`）：`Style.Render()` 不感知终端、无条件生成 ANSI；写出端必须经 5.1 配好的 `colorprofile` writer，否则管道里残留转义序列。
 
 ```go
 import (
+    "os"
+    "strings"
+)
+
+type ColorMode uint8
+
+const (
+    ColorAuto ColorMode = iota
+    ColorOff
+    ColorOn
+)
+
+func resolveColorMode(colorArg string) ColorMode {
+    if v, ok := os.LookupEnv("NO_COLOR"); ok && v != "" { return ColorOff }
+    if strings.EqualFold(os.Getenv("TERM"), "dumb") { return ColorOff }
+    if os.Getenv("CLICOLOR") == "0" { return ColorOff }
+    switch colorArg {
+    case "never": return ColorOff
+    case "always": return ColorOn
+    case "", "auto":
+    default: panic("colorArg must be validated as auto|never|always")
+    }
+    for _, key := range []string{"FORCE_COLOR", "CLICOLOR_FORCE"} {
+        if v, ok := os.LookupEnv(key); ok && v != "" && v != "0" { return ColorOn }
+    }
+    return ColorAuto
+}
+```
+
+**v2 输出层**（仅 `charm.land/lipgloss/v2` 项目需要此段依赖）：
+
+```go
+import (
+    "fmt"
+    "io"
+    "os"
+
+    "charm.land/lipgloss/v2"
+    "github.com/charmbracelet/colorprofile"
+)
+
+func newV2Writer(file *os.File, mode ColorMode) *colorprofile.Writer {
+    w := colorprofile.NewWriter(file, os.Environ())
+    switch mode {
+    case ColorOff:
+        w.Profile = colorprofile.NoTTY // 全剥 ANSI 属性，满足零 ANSI
+    case ColorOn:
+        w.Profile = colorprofile.TrueColor
+    // Auto 保留 writer 按此 file 的 TTY/终端能力探测结果。
+    }
+    return w
+}
+
+var StdoutW, StderrW io.Writer
+
+func InitColorOutput(colorArg string) {
+    mode := resolveColorMode(colorArg) // colorArg 由 CLI 解析器校验
+    StdoutW = newV2Writer(os.Stdout, mode)
+    StderrW = newV2Writer(os.Stderr, mode)
+}
+
+func Println(style lipgloss.Style, msg string) {
+    fmt.Fprintln(StdoutW, style.Render(msg))
+}
+
+func PrintfErr(style lipgloss.Style, format string, a ...any) {
+    rendered := style.Render(fmt.Sprintf(format, a...))
+    fmt.Fprint(StderrW, rendered) // 已渲染文本用 Fprint，不能再当格式串解析
+}
+```
+
+- **v1**（`github.com/charmbracelet/lipgloss`）：`Render()` 在 renderer 内降级；每个目标流创建自己的 renderer，并用 `Renderer.NewStyle()` 构造绑定该 renderer 的样式。`ColorOff` 时把 renderer profile 设为 `termenv.Ascii`，`ColorOn` 设为 `termenv.TrueColor`，`ColorAuto` 保留检测结果。不要拿 stdout renderer 生成的字符串写 stderr。
+- **v2**（`charm.land/lipgloss/v2`）：`Style.Render()` 不感知终端、无条件生成 ANSI；所有输出必须经上面配置过的目标流 writer。不能直接用 `fmt.Print*` 写已渲染字符串到进程标准流。
+
+`resolveColorMode` 是优先级的应用层裁决；v2 的 `colorprofile.NewWriter` 默认环境解析不等价于它。Off 明确设为 `NoTTY`，因为 v2 的 `ASCII` profile 仍会保留 bold 等文本属性。
+
+### 5.2 多行渲染注意事项
+
+lipgloss 的 `Render()` 会给多行内容加 padding 使其等宽。直接 `Render("line1\nline2")` 会让 `line2` 被填充空格。项目封装的输出辅助函数应内部处理：拆分多行分别渲染再拼接。
+
+```go
+func printLines(out io.Writer, style lipgloss.Style, name string, n int) {
+    lines := strings.Split(fmt.Sprintf("标题: %s\n数值: %d", name, n), "\n")
+    parts := make([]string, len(lines))
+    for i, line := range lines {
+        parts[i] = style.Render(line)
+    }
+    fmt.Fprintln(out, strings.Join(parts, "\n"))
+}
+
+// v2: out 传入经过策略配置的 ui.StdoutW；v1: 使用 stdout renderer 绑定的 style 和 os.Stdout。
+printLines(ui.StdoutW, ui.TitleStyle, name, n)
+```
+
+```go
+func incorrectMultiLineRender(name string, n int) {
+    // 错误：语法有效，但一次 Render 多行字符串会让第二行补空格
+    fmt.Println(ui.TitleStyle.Render(fmt.Sprintf("标题: %s\n数值: %d", name, n)))
+}
+```
+
+### 5.3 按统一优先级配置 renderer / writer
+
+不要只在 `--color=always` 分支设置 TrueColor；所有模式先调用 5.1 的 `resolveColorMode()`，再为每个实际输出流创建独立渲染器或 writer。
+
+**v1**（`github.com/charmbracelet/lipgloss`）：
+
+```go
+import (
+    "fmt"
+    "os"
+
     "github.com/charmbracelet/lipgloss"
     "github.com/muesli/termenv"
 )
 
-func main() {
-    if os.Getenv("NO_COLOR") == "" {
-        lipgloss.SetColorProfile(termenv.TrueColor)
+// ColorMode / resolveColorMode 定义见 5.1；renderer 按实际文件分别创建。
+func newV1Renderer(file *os.File, mode ColorMode) *lipgloss.Renderer {
+    r := lipgloss.NewRenderer(file)
+    switch mode {
+    case ColorOff:
+        r.SetColorProfile(termenv.Ascii)
+    case ColorOn:
+        r.SetColorProfile(termenv.TrueColor)
+    // Auto 让 renderer 按实际 file 和 termenv 环境探测。
     }
-    // ... 其他初始化
+    return r
 }
-```
-
-**v2 方案**（`colorprofile`）——所有输出都应经过封装后的 writer；`Style.Render()` 先生成 ANSI 字符串，直接调用 `fmt.Println(style.Render(...))` 会旁路 writer 的颜色降级。示意：
-
-```go
-import "github.com/charmbracelet/colorprofile"
 
 func main() {
-    w := colorprofile.NewWriter(os.Stdout, os.Environ())
-    fmt.Fprintln(w, ui.TitleStyle.Render("标题")) // 写经 colorprofile 包装的流
+    colorArg := "auto" // 用你的 CLI parser 解析并校验 auto|never|always
+    mode := resolveColorMode(colorArg)
+    outR, errR := newV1Renderer(os.Stdout, mode), newV1Renderer(os.Stderr, mode)
+    outStyle := outR.NewStyle().Foreground(lipgloss.Color(Mauve))
+    errStyle := errR.NewStyle().Foreground(lipgloss.Color(Red))
+    fmt.Fprintln(os.Stdout, outStyle.Render("标题"))
+    fmt.Fprintln(os.Stderr, errStyle.Render("X 操作失败"))
 }
 ```
 
-只要有任何路径直接写 `os.Stdout`/`os.Stderr`（包括 `fmt.Print*`），该路径就会绕过 writer；需要按流分别封装并统一路由。不要靠 `os.Setenv` / `os.Unsetenv` 临时改写进程全局环境来实现颜色策略：已创建的 writer 使用其创建时传入的环境快照，且环境修改会影响同进程的其他组件。应在创建 writer 前，根据应用策略构造其环境配置，并让所有输出经过相应 writer。
+> termenv 0.16.0 `EnvColorProfile()` 的默认优先级不是此处应用契约：它允许 `CLICOLOR_FORCE` 反超 `CLICOLOR=0`，虽然 `NO_COLOR` 会先拦截强制；`CLICOLOR_FORCE` 也能反超 `TERM=dumb`。因此应用先裁决模式，再设置绑定各自 file 的 renderer profile；不要仅调用包级 `lipgloss.SetColorProfile` 后假设 stdout / stderr 和全部禁色规则都已处理。
 
-> **v1/v2 都删了？—— v2 已删除 `SetColorProfile`**，改设 `lipgloss.Writer.Profile`。上面那段 v1 代码只适用于 `github.com/charmbracelet/lipgloss`；v2 写法见下节。
+**v2**（`charm.land/lipgloss/v2`）：直接复用 5.1 的 `InitColorOutput(colorArg)` 与逐流 writer；`ColorOff` 设 `colorprofile.NoTTY`（移除所有 ANSI 属性），`ColorOn` 设 `TrueColor`，`Auto` 按目标 file 探测。
 
-#### 环境变量的真实优先级（实测 v1.1.0 / v2.1.1 / termenv v0.16.0 / colorprofile v0.4.3）
 
-| 变量 | termenv（v1） | colorprofile（v2） | 说明 |
-|------|----------------|---------------------|------|
-| `NO_COLOR` | `!= ""` 即禁色（存在且非空） | `strconv.ParseBool` 判定，**`NO_COLOR=0` 不会禁色** | v1 合规；v2 偏离 no-color.org 规范 |
-| `CLICOLOR=0` | 禁色 | 禁色 | 两者一致 |
-| `CLICOLOR_FORCE=1` | 覆盖 `NO_COLOR`？**否**——`EnvColorProfile()` 先判 `EnvNoColor()` 就返回 | 同样先判 `envNoColor()` 并 return | **`NO_COLOR` 压过 `CLICOLOR_FORCE`**（v1/v2 均是） |
-| `CLICOLOR_FORCE=1` + `TERM=dumb` | **会重新上色**（`p == Ascii` 时被提升为 ANSI） | **会重新上色**（`NoTTY` 被提升为 ANSI） | **两个版本都让 `CLICOLOR_FORCE` 压过 `TERM=dumb`** |
-| `TERM=dumb` | → `Ascii`（无色） | → `NoTTY`（无色） | 单独存在时两者都禁色 |
+#### 环境变量的真实优先级（termenv v0.16.0 / colorprofile v0.4.3，2026-12-12 源码与隔离测试核实）
+
+| 变量 | termenv（v1 路线） | colorprofile（v2 路线） | 与统一优先级链的差异 |
+|------|-------------------|------------------------|---------------------|
+| `NO_COLOR` | 非空即禁色（`!= ""`，`NO_COLOR=0` 也禁色） | `strconv.ParseBool` 判定：仅 `1`/`t`/`T`/`true` 等真值禁色；`0`、`false`、空值与非法值**都不禁色** | 两库语义不同；v2 与"非空即禁色"冲突 |
+| `CLICOLOR=0` | 禁色，但 `CLICOLOR_FORCE` 非 `"0"` 时被反超（`EnvNoColor` 的实现） | **无效**（不会禁色；只有 `CLICOLOR=1` 在 TTY 上提升 profile） | v1 可被强制变量反超；v2 完全忽略 |
+| `NO_COLOR` vs `CLICOLOR_FORCE=1` | `EnvColorProfile()` 先判 `EnvNoColor()` 即返回 → `NO_COLOR` 压过强制 | TTY 下 `NO_COLOR` 封顶 ASCII（压过强制）；**非 TTY 下 `CLICOLOR_FORCE` 把 `NoTTY` 提升为 ANSI，反超 `NO_COLOR`** | v2 非 TTY 场景与"禁色压过强制"冲突 |
+| `CLICOLOR_FORCE=1` + `TERM=dumb` | **重新上色**（`p == Ascii` 被提升为 ANSI） | **重新上色**（`NoTTY` 被提升为 ANSI） | 两库都让强制压过 dumb → 应用层必须加 dumb 守卫 |
+| `TERM=dumb` | → `Ascii`（无色） | → `NoTTY`（无色；写出端连 bold 一起剥） | 与约定一致 |
+| `FORCE_COLOR` | 不读取 | 不读取 | 属应用层约定，两库都不处理 |
+
+写出端与"零 ANSI"目标相关的差异：colorprofile 的 `Writer` 在 `NoTTY` profile 下全剥（bold 也剥掉，零 ANSI）；`ASCII` profile（`NO_COLOR` 真值 + TTY）只剥颜色、**保留 bold 等属性**。v2 下要满足"禁色即纯文本"，可让应用层把 `Writer.Profile` 直接设为 `NoTTY`，或禁色时改用不带属性的样式渲染。
 
 策略顺序应由应用在输出路径统一执行。v1/v2 库对各环境变量的解析细节会随版本变化；核对所选版本的实现，并确保 writer 在策略确定后创建。不要用 `os.Setenv` / `os.Unsetenv` 在 `init()` 里模拟优先级：这是进程级全局副作用，也可能无法修复已经生成的字符串或绕过 writer 的输出。
 
 ```go
-// 按项目策略决定环境与输出通道；不要在库初始化期间改写全局环境。
-// v2 的格式化输出和 Render 结果均应写入对应的包装 writer。
-w := colorprofile.NewWriter(os.Stdout, os.Environ())
-fmt.Fprintln(w, ui.TitleStyle.Render("标题"))
+// 应用启动时只解析一次；随后所有输出都必须经过按该模式配置的流 writer。
+InitColorOutput(colorArg)
+fmt.Fprintln(StdoutW, ui.TitleStyle.Render("标题"))
+fmt.Fprint(StderrW, ui.ErrorStyle.Render("X 操作失败"))
 ```
+
+
 
 > 完整优先级链见 SKILL.md 硬约束 3；需要精确兼容该链时，应在应用层实现显式开关裁决并据此配置每个 writer。
 
@@ -154,15 +255,16 @@ fmt.Fprintln(w, ui.TitleStyle.Render("标题"))
 用 `lipgloss.RoundedBorder()` 画圆角框，四角对齐：
 
 ```go
+// 创建 BoxStyle 前已初始化颜色模式。v1 样式绑定对应 stream 的 renderer；v2 使用样式后经目标 writer 写出。
 var BoxStyle = lipgloss.NewStyle().
     Border(lipgloss.RoundedBorder()).
     BorderForeground(Mauve).
     Padding(0, 2)
 
-// 带标题的框（标题叠在顶边框中间）
 content := "line1\nline2"
 box := BoxWithTitle("标题", content)
-fmt.Println(box)
+// 本调用为 v2 stdout 示例；v1 使用 stdout renderer 对应样式后 fmt.Println(box)。
+fmt.Fprintln(ui.StdoutW, box)
 ```
 
 输出：
@@ -200,9 +302,11 @@ import (
     "github.com/jedib0t/go-pretty/v6/text"
 )
 
-func PrintTable(headers []string, rows [][]string) {
+// v2/stdout 示例；先调用 InitColorOutput。v1 应从绑定 stdout 的 renderer.NewStyle() 创建单元格样式。
+func PrintTable(out io.Writer, headers []string, rows [][]string) {
     t := table.NewWriter()
-    t.SetOutputMirror(os.Stdout)
+    // out = os.Stdout（v1）或经过颜色策略配置的 writer（v2）。
+    t.SetOutputMirror(out)
 
     // 圆角样式，关闭表头大写转换
     style := table.StyleRounded
@@ -268,17 +372,23 @@ func pickTableStyle() table.Style {
 基于 lipgloss 自实现，无额外依赖：
 
 ```go
-// 填充部分绿色，空白部分暗淡
+// 本段展示 v2：lipgloss v2 的 Style 不绑定 renderer，stderr writer 在写出时执行 profile 降级。
 bar := lipgloss.NewStyle().Foreground(Green).Render(strings.Repeat("█", filled)) +
-       DimStyle.Render(strings.Repeat("░", width-filled))
-
-// 数字用黄色
-fmt.Fprintf(os.Stderr, "\r%s %s %s/%s %s %.1fit/s",
+    DimStyle.Render(strings.Repeat("░", width-filled))
+progress := fmt.Sprintf("%s %s %s/%s %s %.1fit/s",
     InfoStyle.Render(desc), bar,
     NumberStyle.Render(fmt.Sprintf("%d", current)),
     NumberStyle.Render(fmt.Sprintf("%d", total)),
-    KeywordStyle.Render(fmt.Sprintf("%5.1f%%", pct*100)),
-    rate)
+    KeywordStyle.Render(fmt.Sprintf("%5.1f%%", pct*100)), rate)
+stderrTTY := isatty.IsTerminal(os.Stderr.Fd()) || isatty.IsCygwinTerminal(os.Stderr.Fd())
+if stderrTTY {
+    fmt.Fprintf(ui.StderrW, "\r%s", progress)
+} else if shouldReportProgress {
+    fmt.Fprintln(ui.StderrW, progress)
+}
+
+// v1 请用 errR.NewStyle() 生成上述语义样式，再输出到 os.Stderr；
+// 不要用包级 lipgloss.NewStyle()（绑定默认 stdout renderer）写 stderr。
 ```
 
 > **非 TTY 场景注意**：`\r` 回绘在管道、CI 日志里会留下大量碎片行。检测到 stderr 非 TTY 时应改为：每 N 条记录打印一行以 `\n` 结尾的进度，或仅在开始/结束各输出一行。判定方式见第 11 节健壮性清单第 3 条。
@@ -314,7 +424,7 @@ fmt.Fprintf(os.Stderr, "\r%s %s %s/%s %s %.1fit/s",
 配色方案"在作者自己的终端好看"很容易，"在 CI、cron、老终端、Windows 上都正确"才是工程化的分水岭。以下清单按"必做 → 建议做"排序，新项目上线前建议逐项自查；每一条都在真实项目中翻过车。
 
 1. **颜色降级链路（必做）**：TrueColor → 256 色 → 16 色 → 单色的降级由 lipgloss 自动完成（v1 经 termenv，v2 经 colorprofile），但"自动"不等于"正确"。需在 `TERM=xterm`、`TERM=xterm-256color`、`TERM=dumb` 下实测，确认成功/失败/警告在纯单色下仍可分辨——这正是第 4 节符号前缀的设计意图：颜色只是增强，语义绝不依赖颜色。
-2. **环境变量约定（必做）**：遵守社区约定而不是自创 `--color` 开关：`NO_COLOR`（存在且非空即禁用）、`CLICOLOR=0`（显式关闭）、`CLICOLOR_FORCE=1`（强制开启，CI 中定位问题时有用）、`TERM=dumb`（视作无能力终端）。`NO_COLOR` 压过 `CLICOLOR_FORCE`（v1/v2 的 termenv/colorprofile 都保证这一点）；但**两者都让 `CLICOLOR_FORCE` 压过 `TERM=dumb`**，需自己加守卫（见第 5.3 节）。第 5.3 节的强制启用逻辑必须保留 `NO_COLOR` 判断，否则会覆盖用户意愿。
+2. **环境变量约定（必做）**：统一优先级链：`NO_COLOR`（非空即禁色）> `TERM=dumb` > `CLICOLOR=0` > `--color=never` > `--color=always` > `CLICOLOR_FORCE=1` / `FORCE_COLOR=1` > 按流探测 TTY。库的原生行为与该链不完全一致（第 5.3 节表格）：termenv 让 `CLICOLOR_FORCE` 反超 `CLICOLOR=0`；colorprofile 不认 `CLICOLOR=0`、对 `NO_COLOR` 采用 ParseBool 语义（`0`/`false`/空值都不禁色）、且非 TTY 下 `CLICOLOR_FORCE` 会反超 `NO_COLOR`；**两个库都让 `CLICOLOR_FORCE` 压过 `TERM=dumb`**，`FORCE_COLOR` 两库都不读取。因此应用层必须自己裁决整条链，强制开启逻辑必须保留禁色守卫（见第 5.3 节）。
 3. **非 TTY 输出（必做）**：管道、重定向、cron、CI 中默认关闭颜色与圆角边框。判定用 `go-isatty`（`isatty.IsTerminal` + `IsCygwinTerminal` 覆盖 Git Bash/MSYS）。写日志文件的输出永远纯文本，不留任何转义序列。**v2 特别注意**：降级发生在写出端，必须经 `lipgloss.Writer` / `lipgloss.Fprint` / `colorprofile.NewWriter` 写出，`fmt.Println(style.Render(...))` 会漏出转义序列。
 4. **SIGPIPE / EPIPE（建议）**：`myapp | head -n 1` 场景下游提前退出。Go 运行时对 stdout/stderr 的 EPIPE 默认以 SIGPIPE 结束进程，与 Unix 工具行为一致、通常无需处理；但自定义 writer（日志文件、socket）必须检查写入错误，避免连接断开后错误刷屏。
 5. **终端宽度与窄终端（建议）**：优先读 `COLUMNS`，其次 ioctl（`golang.org/x/term` 的 `term.GetSize`）。宽度不足时用 `lipgloss.MaxWidth` 或自定义截断（追加 `…`），不要让边框折行错位；CJK 内容宽度一律 `lipgloss.Width()` 计算（第 10 节第 5 条）。
@@ -338,6 +448,8 @@ fmt.Fprintf(os.Stderr, "\r%s %s %s/%s %s %.1fit/s",
 | `github.com/mattn/go-runewidth` | v0.0.16（v1）/ v0.0.24（v2） | （间接）East Asian Width 计算 |
 | `github.com/fatih/color` | v1.17.0 | （遗留）config 包日志函数，可逐步移除 |
 
+> Agent 报告在 v1.1.0 / v2.1.1 默认解析的特定依赖组合下遇到 `x/cellbuf` 与 `x/ansi` API 编译冲突。这不代表 Go 模块机制禁止两个主版本共存，也不代表所有传递依赖版本组合都失败。本 Skill 建议按项目路线选择一个主版本；迁移期若必须并用，应检查实际 go.mod/go.sum 并验证依赖组合。
+
 ## 13. 升级与生态：lipgloss v2 与 Catppuccin 官方 Go 库
 
 ### 13.1 lipgloss v1 → v2 迁移要点（2026-11-28 核实）
@@ -346,14 +458,14 @@ fmt.Fprintf(os.Stderr, "\r%s %s %s/%s %s %.1fit/s",
 |------|----|----|
 | 模块路径 | `github.com/charmbracelet/lipgloss` | `charm.land/lipgloss/v2` |
 | 颜色 profile 检测 | `termenv`（`SetColorProfile`） | 内置 `colorprofile`（自动降级 + CSI 处理） |
-| 非 TTY 输出 | 样式自带 renderer，自动输出纯文本 | **只有经 `lipgloss.Writer` / `lipgloss.Fprint` / `colorprofile.NewWriter` 写出时才剥 ANSI**；直接 `fmt.Println(style.Render(...))` 会残留转义序列 |
+| 非 TTY 输出 | 默认 renderer 自带降级；本 Skill 的完整优先级仍应先用 `resolveColorMode()` 配置每流 renderer | **只有经 writer 写出时才降级 ANSI**；lipgloss 的便捷 `Fprintln` 会创建默认 colorprofile writer，其原生环境优先级不等于本 Skill 契约；精确兼容时用 5.1 的 `InitColorOutput` |
 | `Renderer` / `SetColorProfile` | 有 | **已删除**（改设 `lipgloss.Writer.Profile`） |
 | `lipgloss.AdaptiveColor` | 在主包 | **已移到 `charm.land/lipgloss/v2/compat`** |
 | 渲染性能 | 基线 | 高度优化的渲染与图层合成 |
 
 迁移步骤：替换 import 路径 → 移除 `termenv` 依赖改用 `colorprofile.Writer` → 按官方升级指南核对 API 变更（见参考链接 `UPGRADE_GUIDE_V2.md`）。
 
-> **v2 落地要点（实测 v2.1.1）**：`Style.Render()` 本身**不感知终端**，无条件按 truecolor 生成 ANSI；颜色降级完全由写出端的 `colorprofile.Writer` 负责。因此 v2 下必须经 `lipgloss.Println(...)` / `lipgloss.Fprintln(os.Stderr, ...)` 或自建 `colorprofile.NewWriter(os.Stdout, os.Environ())` 输出，否则管道与 CI 日志里会残留转义序列。
+> **v2 落地要点（实测 v2.1.1）**：`Style.Render()` 本身不感知终端、会生成 ANSI；未经包装直接 `fmt.Println(style.Render(...))` 会把 ANSI 留在管道。`lipgloss.Println` / `Fprintln` 虽会包装 writer，但使用库自身的环境裁决；需要遵守本文完整优先级时，应先调用 5.1 的 `InitColorOutput()`，并将所有 stdout/stderr 输出路由到对应 writer。
 
 ### 13.2 Catppuccin 官方 Go 库（可选：替代手写色值）
 
@@ -411,7 +523,7 @@ if f := catppuccin.Variant("mocha"); f != nil {
 3. 使用：
 
    ```go
-   ui.Println(ui.LinkStyle, "https://example.com")
+   ui.Println(ui.LinkStyle, "https://example.com") // v2 经封装 writer；v1 用 fmt.Println(ui.LinkStyle.Render(...))
    ```
 
 ## 15. 参考链接

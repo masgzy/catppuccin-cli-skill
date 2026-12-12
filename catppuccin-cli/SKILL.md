@@ -25,7 +25,7 @@ description: 在为 CLI 程序生成终端配色代码时使用。遵循 Catppuc
 2. **必须支持 Mocha（深）/ Latte（浅）双口味**，通过参数或环境变量切换，不写死单一 flavor。
 3. **必须处理三种降级，且自己实现优先级链**（顺序固定，违反即返工）：
    `NO_COLOR`(存在且非空) > `TERM=dumb` > `CLICOLOR=0` > `--color=never` > `--color=always` > `FORCE_COLOR`/`CLICOLOR_FORCE` > 自动探测(TTY)
-   - `TERM=dumb` 判为"无能力终端"：**即使 `FORCE_COLOR=1` 也不能输出 ANSI**（dumb 终端渲染不了转义序列）。rich 的内置行为就是这样（`is_dumb_terminal` → `color_system=None`）。**不要把 dumb 判断写在 force 分支之后**，否则 `TERM=dumb FORCE_COLOR=1` 会漏出转义序列。
+   - `TERM=dumb` 判为"无能力终端"：**即使 `FORCE_COLOR=1` 也不能输出 ANSI**（dumb 终端渲染不了转义序列）。rich 的内置行为就是这样（`is_dumb_terminal` → `color_system=None`，rich 15.0.0 实测：`TERM=dumb` + `FORCE_COLOR=1` 零 ANSI）。**不要把 dumb 判断写在 force 分支之后**，否则 `TERM=dumb FORCE_COLOR=1` 会漏出转义序列。
    - 降级后语义不得依赖颜色，必须保留 ASCII 符号前缀。
 4. **必须用语义名组织代码**（`success` / `error` / `title` …），不要用颜色名（`green` / `red` / `mauve`）当变量名或函数名。
 5. **动态内容必须走安全传值**，防止 markup 注入：
@@ -81,7 +81,7 @@ from rich.text import Text
 
 # 值取自 Catppuccin palette v1.8.0，Mocha green；无 palette 包时保留来源注释。
 SUCCESS_COLOR = "#a6e3a1"
-console = Console()
+console = _make_console()  # 按 references/python.md 5.3 的策略创建，不使用裸 Console 默认策略
 
 def success(message: str) -> None:
     console.print(Text(f"OK {message}", style=SUCCESS_COLOR))
@@ -94,6 +94,7 @@ def success(message: str) -> None:
 
 ```go
 import (
+    "fmt"
     catppuccin "github.com/catppuccin/go"
     "charm.land/lipgloss/v2"
 )
@@ -103,7 +104,7 @@ var SuccessStyle = lipgloss.NewStyle().Bold(true).
     Foreground(lipgloss.Color(catppuccin.Mocha.Green().Hex))
 
 func Success(msg string) {
-    lipgloss.Println(SuccessStyle.Render("OK " + msg)) // 经 Writer 写出，管道里自动剥 ANSI
+    fmt.Fprintln(StdoutW, SuccessStyle.Render("OK " + msg)) // StdoutW 由 go.md 的 InitColorOutput 按策略配置
 }
 ```
 
@@ -111,14 +112,15 @@ func Success(msg string) {
 
 ```rust
 use catppuccin::PALETTE;
-use owo_colors::{OwoColorize, Rgb, Stream};
+use owo_colors::Style;
 
 let c = PALETTE.mocha.colors.green.rgb;   // catppuccin::Rgb { r, g, b }（u8）
-println!("{}", msg.if_supports_color(Stream::Stdout, |s|
-    s.fg(Rgb(c.r, c.g, c.b)).bold()));
+let style = Style::new().truecolor(c.r, c.g, c.b).bold();
+// 颜色开关由应用按硬约束 3 裁决（rust.md 第 5.3 节的 init_color_policy + paint）
+println!("{}", ui::paint(msg, style, ui::Stream::Stdout)); // 禁色时输出纯文本
 ```
 
-Rust 注意：`owo_colors::set_override()` 只影响 `if_supports_color(...)` 的判断，不影响 `.style(...)` / `.truecolor(...)` 直接格式化；每个输出位置都要用条件 API 或显式无色分支。
+Rust 注意：`owo_colors::set_override()` 只影响 `if_supports_color(...)` 的判断，不影响 `.style(...)` / `.truecolor(...)` 直接格式化（4.4.0 源码核实）；且它背后的 supports-color 把 FORCE 排在 NO_COLOR 之前，`NO_COLOR="0"` 与 `NO_COLOR=""` 的判定也与硬约束 3 相反。参考做法是应用层显式裁决 + `paint()` 无色分支，不依赖第三方库的探测语义。
 
 ## 语言选择
 
@@ -146,7 +148,7 @@ Rust 注意：`owo_colors::set_override()` 只影响 `if_supports_color(...)` �
 - [ ] flavor 可通过参数/环境变量切换
 - [ ] `NO_COLOR` / 非 TTY / `TERM=dumb` 三者有明确处理，优先级链按硬约束 3 实现（尤其 `TERM=dumb` 不被 `FORCE_COLOR` 绕过）
 - [ ] 语义输出带 ASCII 符号前缀（`OK` / `X` / `!` / `i`）
-- [ ] 降级后**零 ANSI 残留**（注意 rich 的 `no_color` 只剥颜色、仍保留 bold，需自行去掉属性）
+- [ ] 降级后**零 ANSI 残留**（注意 rich 的 `no_color` 只剥颜色、仍保留 bold；零 ANSI 可用 `color_system=None`；Go v2 colorprofile 在 ASCII profile 下同样保留 bold，需把 `Writer.Profile` 设为 `NoTTY` 或改用无属性样式）
 - [ ] 用户数据没有直接拼进样式字符串
 - [ ] 没有引入 OSC 写入类转义序列
 - [ ] Go 项目确认了 lipgloss 主版本，且非 TTY 下不会残留 ANSI
