@@ -6,7 +6,60 @@
 > 基于 **Catppuccin** 配色（Mocha 深色 + Latte 浅色双口味）
 > 使用 **rich** 展示终端样式；具体颜色策略应由项目实现并按目标版本验证
 > 本文提供设计说明和局部示例，不包含可直接复制的 `ui/styles.py` 完整实现
-> 最后更新：2026-11-28（版本与行为描述仍需按实际依赖核对）
+> 本文先按 `rich` 已存在或用户明确选择 Rich 的路径展开。项目缺少 Rich 时，按下方依赖决策询问用户；用户选择免依赖后，使用标准库输出片段，不安装第三方包。
+
+## Python 依赖决策（先于实现）
+
+检查项目的 `pyproject.toml`、requirements 文件、Pipfile 与 lockfile：
+
+1. 已有 `rich`：复用当前依赖，按本文件 Rich 路径实现，不新增 `rich` 或 `colorama`。
+2. 没有 `rich`：调用用户提问工具，询问选择“标准库，不增加依赖”或“新增 Rich”。不根据项目规模、个人偏好或自动判断替用户选 Rich。
+3. 用户明确选择其中一项后按其选择继续。若运行环境没有提问工具且用户未说明，默认使用标准库并说明未引入依赖。
+4. `catppuccin` Python 包是另一项独立依赖。已有则可复用；没有则使用带 palette 版本和颜色名注释的常量，除非用户明确选择增加该包。
+5. 表格、宽字符对齐和进度条也可能需要额外库；将这些需求单独列入提问选项，不要因为着色就一并加入 Rich。
+
+### 标准库实现片段（无第三方依赖）
+
+由应用参数解析器把 `--color=auto|always|never` 转为 `color_mode`。关闭优先级与 Skill 总规则一致。stdout / stderr 分别传入，不能只检查 `sys.stdout.isatty()`。
+
+```python
+import os
+from typing import TextIO, Tuple
+
+# Catppuccin palette v1.8.0；Mocha green / Latte green。
+MOCHA_GREEN = (166, 227, 161)
+LATTE_GREEN = (64, 160, 43)
+
+
+def color_enabled(stream: TextIO, color_mode: str = "auto") -> bool:
+    env = os.environ
+    if env.get("NO_COLOR", "") != "":
+        return False
+    if env.get("TERM", "").lower() == "dumb":
+        return False
+    if env.get("CLICOLOR", "") == "0":
+        return False
+    if color_mode == "never":
+        return False
+    if color_mode == "always":
+        return True
+    if any(env.get(key, "") not in ("", "0")
+           for key in ("FORCE_COLOR", "CLICOLOR_FORCE")):
+        return True
+    return stream.isatty()
+
+
+def write_status(stream: TextIO, prefix: str, message: str,
+                 rgb: Tuple[int, int, int], *, enabled: bool) -> None:
+    # 用户内容只作为数据输出；不接收用户提供的 ANSI 色码。
+    if enabled:
+        r, g, b = rgb
+        stream.write(f"\x1b[1;38;2;{r};{g};{b}m{prefix} {message}\x1b[0m\n")
+    else:
+        stream.write(f"{prefix} {message}\n")
+```
+
+Python 的 ANSI helper 只适用于基础着色。标准库不提供终端列宽/表格 API；若需要这些能力，先问用户是否接受额外依赖，或采用不对齐的简单文本布局。
 
 ---
 
@@ -427,11 +480,11 @@ progress.close()
 
 ## 12. 依赖清单
 
-安装示例：
+### 12.1 Rich（条件依赖）
 
-```bash
-pip install rich
-```
+- 项目依赖清单已有 `rich`：复用现有版本，不重复增加声明。
+- 项目尚未依赖 `rich`：先使用用户提问工具，在“标准库、不增加依赖”和“新增 Rich”之间征求选择；收到选择前不添加依赖，也不输出无条件安装命令。
+- 只有用户选择新增后，才把 Rich 加入项目的正确依赖清单并更新 lockfile；是否安装由用户的项目流程决定。
 
 Rich 的必需与可选依赖以所选版本的包元数据为准；`wcwidth`、`pygments`、`colorama` 是否直接或间接安装，不应仅凭此处列表推定。背景探测、边框选择、进度条和截断是否需要额外依赖，取决于项目实际实现。
 
@@ -507,14 +560,13 @@ Catppuccin 调色板是否有适合项目的 Python 包、其安装名、API、P
 
 ### 14.5 依赖成本
 
-| 方案 | 运行时依赖 | 典型体积 | 适用 |
-|------|-----------|---------|------|
-| rich 全家桶 | rich + pygments + markdown-it-py + mdurl | 较大 | 需要表格/进度/交互 |
-| rich 精简 | rich（去掉 pygments extras） | 中等 | 只需样式与表格 |
-| termcolor | termcolor（仅标准库） | 极小 | 只需着色 |
-| 纯标准库 | 无 | 0 | 手写 `\033[38;2;r;g;bm`，但失去降级与宽度计算 |
+| 方案 | 新增运行时依赖 | 适用 |
+|------|----------------|------|
+| Rich 已是项目依赖 | 无新增依赖 | 需要表格、进度、交互或富文本 |
+| 用户选择新增 Rich | Rich 及所选版本元数据声明的依赖 | 确认需要其渲染能力且接受依赖维护成本 |
+| 标准库 ANSI helper | 无 | 基础消息着色、希望保持 Python 环境依赖不变 |
 
-> 本方案选 **rich** 的理由：本文档真正吃重的不是"上色"，而是**表格圆角、CJK 宽度、非 TTY 降级、边框字形兜底**这四件事——它们要么自己写几百行，要么由 rich 免费提供。
+> Python 依赖通常由运行环境或打包工具单独解析与携带；不要假定它会像某些编译型项目依赖那样自动并入单个原生二进制。先检查项目现状并询问用户，再决定是否扩展依赖。
 
 ---
 
@@ -615,52 +667,11 @@ Catppuccin 调色板是否有适合项目的 Python 包、其安装名、API、P
 
 ---
 
-## 18. 快速上手（复制即用）
+## 18. 按依赖分支开始
 
-```
-myapp/
-├── ui/
-│   ├── __init__.py
-│   └── styles.py     ← 从本文档复制
-├── main.py
-└── requirements.txt  ← rich>=13（可选加 catppuccin）
-```
+- **项目已有 Rich**：复用现有依赖和版本；从本文件的 Rich 片段按需实现。本文没有提供完整 `ui/styles.py` 文件，不能按旧版项目树示例直接复制。
+- **项目没有 Rich**：先使用提问工具询问用户选择标准库方案或新增 Rich；选择标准库时从本文件第 0 节的 ANSI helper 开始。
+- 只有用户明确选择新增 Rich 后，才修改项目的依赖声明；不要把安装命令作为默认步骤。
+- `catppuccin` palette 包独立处理。项目已有时复用，否则使用已注明 palette 版本和色名的常量，除非用户另行选择增加该包。
 
-```text
-# requirements.txt
-rich>=13
-# 可选：让色值随 Catppuccin 官方调色板自动更新
-# catppuccin
-```
 
-`main.py`：
-
-```python
-import os
-import sys
-
-from ui import styles as ui
-
-def main():
-    ui.print_title("myapp 数据同步")
-    ui.print_info("开始同步…")
-    ui.print_success("同步完成")
-    ui.print_error("远程仓库返回 502")
-
-if __name__ == "__main__":
-    try:
-        main()
-    except BrokenPipeError:
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
-        sys.exit(0)
-```
-
-运行效果：
-
-```bash
-$ python main.py
-myapp 数据同步
-i 开始同步…
-OK 同步完成
-X 远程仓库返回 502
-```

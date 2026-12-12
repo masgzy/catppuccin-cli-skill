@@ -17,7 +17,7 @@
 
 | 语言 | 参考文档 | 主要实现选择 |
 |---|---|---|
-| Python | [`references/python.md`](catppuccin-cli/references/python.md) | `rich` 渲染；官方 `catppuccin` 包可选，用于获取色板 |
+| Python | [`references/python.md`](catppuccin-cli/references/python.md) | 项目已有 Rich 时复用；没有时先询问是否走标准库或增加依赖 |
 | Go | [`references/go.md`](catppuccin-cli/references/go.md) | `lipgloss`；需区分 v1 与 v2 的输出行为 |
 | Rust | [`references/rust.md`](catppuccin-cli/references/rust.md) | 官方 `catppuccin` crate 与 `owo-colors` |
 | POSIX Shell | [`references/sh.md`](catppuccin-cli/references/sh.md) | POSIX 内建命令，无运行时第三方依赖 |
@@ -39,7 +39,7 @@
 
 在支持 `SKILL.md` 格式的编码助手中直接描述任务，例如：
 
-> 给这个 Python CLI 的成功、警告和错误消息加入 Catppuccin 配色，兼容 `NO_COLOR`、管道输出和 Mocha/Latte 切换。
+> 给这个 Python CLI 的成功、警告和错误消息加入 Catppuccin 配色，兼容 `NO_COLOR`、管道输出和 Mocha/Latte 切换；先检查是否已有 `rich`，若没有，先问我选择标准库还是新增 Rich 依赖。
 
 也可以指定其他语言：
 
@@ -55,6 +55,12 @@ Skill 会按语言选择对应的 `references/<language>.md`。它提供实现�
 - 保留 ASCII 状态前缀，确保无色输出仍清晰。
 - 动态文本作为数据传递，不拼入富文本 markup 或 ANSI 控制序列。
 - 未提供官方语言 palette 包时，以 Catppuccin 官方 palette 数据为来源，并注明版本。
+
+Python 的第三方依赖会增加项目环境和部署包的依赖维护；本 Skill 不默认引入 Rich。已有 Rich 时直接复用，没有时先由助手使用提问工具询问选择标准库还是新增 Rich。
+
+## 更新日志
+
+变更按版本、日期和 `Added` / `Changed` / `Fixed` 等类别整理，详见 [CHANGELOG.md](CHANGELOG.md)。发布页面的 Release notes 与对应版本条目保持一致。
 
 ## 贡献
 

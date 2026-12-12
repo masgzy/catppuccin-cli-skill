@@ -62,19 +62,32 @@ description: 在为 CLI 程序生成终端配色代码时使用。强制使用 C
 
 以下仅示意结构，**完整可用写法以 references 为准**。
 
-### Python（rich）
+### Python（依赖分支优先）
+
+先检查项目的依赖清单与相关 lockfile（如 `pyproject.toml`、requirements 文件、Pipfile）。
+
+1. 项目已有 `rich`：直接使用项目当前 Rich 依赖和 API，读取 `references/python.md` 的 Rich 路径。
+2. 项目没有 `rich`：不要自行加依赖。使用可用的用户提问工具询问用户，提供“标准库实现，不增加依赖”和“新增 Rich 依赖”两个选项；用户选定后再按该路径生成方案。
+3. 用户已明确要求无新依赖或指定 Rich 时，遵循用户选择，不重复提问。
+4. 若执行环境没有用户提问工具、且用户没有表明偏好，采用标准库方案以保持依赖不变，并明确说明这个默认选择，等用户要求时再切换。
+5. `catppuccin` Python palette 包也是额外依赖：项目已有时可复用；项目没有时勿顺手添加，改用带官方 palette 版本与色名注释的 RGB/hex 常量。
+
+Rich 分支示例（仅用于项目已有 Rich 或用户明确选 Rich）：
 
 ```python
-from catppuccin import PALETTE
 from rich.console import Console
 from rich.text import Text
 
-FLAVOR = PALETTE.mocha      # 由参数/环境变量决定：mocha | latte
-console = Console()         # Console 自行处理 NO_COLOR / 非 TTY / TERM=dumb
+# 值取自 Catppuccin palette v1.8.0，Mocha green；无 palette 包时保留来源注释。
+SUCCESS_COLOR = "#a6e3a1"
+console = Console()
 
-def success(msg: str) -> None:
-    console.print(Text(f"OK {msg}", style=FLAVOR.colors.green.hex))
+def success(message: str) -> None:
+    console.print(Text(f"OK {message}", style=SUCCESS_COLOR))
 ```
+
+标准库分支遵循 `references/python.md` 中的 ANSI/TTY 与环境变量策略，不引入 Rich、Colorama 或 Catppuccin Python 包。
+
 
 ### Go（lipgloss v2）
 
@@ -122,7 +135,7 @@ Rust 注意：`owo_colors::set_override()` 只影响 `if_supports_color(...)` �
 
 交付代码前逐项确认：
 
-- [ ] 没有硬编码 hex（色值全部来自官方 palette 包）
+- [ ] 色值来源是已存在/用户选定的官方 palette 包；没有包时使用注明 palette 版本和色名的官方数据常量
 - [ ] flavor 可通过参数/环境变量切换
 - [ ] `NO_COLOR` / 非 TTY / `TERM=dumb` 三者有明确处理，优先级链按硬约束 3 实现（尤其 `TERM=dumb` 不被 `FORCE_COLOR` 绕过）
 - [ ] 语义输出带 ASCII 符号前缀（`OK` / `X` / `!` / `i`）
