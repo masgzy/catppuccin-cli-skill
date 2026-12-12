@@ -64,6 +64,14 @@ Skill 会按语言选择对应的 `references/<language>.md`。它提供实现�
 
 Python、Ruby、Node.js/TypeScript 等运行时依赖会增加项目环境和部署维护成本。本 Skill 优先复用项目已有依赖；没有时，通过提问工具让用户决定标准库实现或新增包，不默认替用户引入依赖。
 
+## 验证测试
+
+`tests/` 与 `.github/workflows/reference-validation.yml` 是独立的参考文档验证夹具，**不属于 Skill，也不会在 Skill 被编码助手使用时运行**。Skill 本身是 Markdown 指令与参考文档，没有本地测试运行时依赖。CI 夹具只编译和检查选定的示例逻辑及其声明依赖 API，用来发现文档示例与目标库版本不匹配。
+
+本次 Agent 执行环境无法完成目标 Rust / Go 依赖组合的本机编译（Rust 工具链低于依赖 MSRV，Go 子工具受沙箱执行限制），所以将这些独立验证放到 GitHub Actions 的 x86_64 Linux runner 上执行。Actions 状态用于说明这些参考样例在该 runner 上的构建/测试结果，不表示 Skill 自身需要编译或运行。
+
+本机可运行的 Python、Rust 标准库策略及 shell 语法检查入口见 [`tests/verify_examples.py`](tests/verify_examples.py) 和 [`tests/rust_policy.rs`](tests/rust_policy.rs)。
+
 ## 更新日志
 
 变更按版本、日期和 `Added` / `Changed` / `Fixed` 等类别整理，详见 [CHANGELOG.md](CHANGELOG.md)。发布页面的 Release notes 与对应版本条目保持一致。

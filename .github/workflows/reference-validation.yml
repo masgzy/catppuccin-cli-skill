@@ -1,0 +1,64 @@
+name: Reference validation
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-and-script-examples:
+    name: Python and shell examples
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install documented Rich version
+        run: python -m pip install --disable-pip-version-check rich==15.0.0
+      - name: Check documented examples
+        run: python tests/verify_examples.py
+
+  rust-reference:
+    name: Rust reference APIs and policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compile and test pinned APIs
+        run: cargo test --manifest-path tests/rust/Cargo.toml
+
+  go-v1-reference:
+    name: Go lipgloss v1 reference
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          cache: false
+          go-version: "1.27.5"
+      - name: Compile and test pinned APIs
+        working-directory: tests/go/v1
+        run: |
+          go mod tidy
+          go test -race -count=1 ./...
+
+  go-v2-reference:
+    name: Go lipgloss v2 reference
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          cache: false
+          go-version: "1.27.5"
+      - name: Compile and test pinned APIs
+        working-directory: tests/go/v2
+        run: |
+          go mod tidy
+          go test -race -count=1 ./...

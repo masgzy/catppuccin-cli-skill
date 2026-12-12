@@ -28,6 +28,12 @@
 - lipgloss v2.1.1 要求 Go 1.26+，colorprofile v0.4.3 要求 Go 1.25+；文档补充这些工具链要求。
 - 未在 Windows、tmux、SSH 或其它真实目标终端上实测；其余语言没有完成全量运行验证。
 
+## GitHub Actions 参考验证夹具
+
+本次在 `.github/workflows/reference-validation.yml` 增加 Ubuntu x86_64 jobs，分别验证 Python/Rich 与 shell 示例、Rust 目标依赖 API，以及 Go lipgloss v1/v2 两个独立模块。测试工程只用于编译和测试参考代码片段/API，**不属于 Skill，也不会在 Skill 使用时运行**。README 明确说明该边界，并记录本地 Agent 环境受 MSRV/子进程执行限制，故需要在 Actions 编译。
+
+只有 workflow 在 GitHub 上实际执行后才能报告 CI 通过；本机 yaml/格式/策略静态检查不替代远端 Actions 结果。
+
 ## 归档与提交
 
 最终 ZIP 以本地 Git 提交树导出，包含提交中的文档与测试；逐成员比对 Git blob，并做 ZIP CRC 检查。最终 SHA-256 在交付回复中给出，不在 ZIP 内记录其自身摘要。此轮创建本地 commit，不创建远端 Release。

@@ -23,7 +23,8 @@
 - 增加针对声明依赖版本的行为核查记录；Agent 提供的测试结果与本机独立复核范围分开标注。
 - 发布包新增 `REVISION-NOTES-v1.2.1.md`，记录修改内容、验证来源与未执行项。
 - Rust 参考实现使用显式颜色分支与 `std::io::IsTerminal`，将 `supports-colors` feature 标为仅替代条件 API 时需要。
-- Go 删除无依据的 Unicode 语法说明。
+- 新增独立 Rust、Go v1/v2 编译/行为测试与 GitHub Actions x86_64 Linux 工作流；测试夹具不作为 Skill 运行时组件。
+- README 增加 CI tests 的范围说明：验证参考示例与依赖 API，不测试 Skill 的本地运行时。
 
 ## [1.2.0] - 2026-12-12
 
