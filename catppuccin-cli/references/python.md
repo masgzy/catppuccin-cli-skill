@@ -130,7 +130,7 @@ ui.console.print(f"标题: {name}")      # ❌
 
 ### 5.3 颜色开关与环境变量
 
-rich 原生行为（已核实 rich 15.0.0 源码并实跑验证）：
+Rich 的环境变量与输出行为取决于版本及 Console 配置；下面列出需要在项目中验证的关注点，不视作本轮运行结果：
 
 | 变量 | 行为 |
 |------|------|
@@ -139,7 +139,7 @@ rich 原生行为（已核实 rich 15.0.0 源码并实跑验证）：
 | 非 TTY（管道/重定向） | rich 的 `_detect_color_system()` 直接返回 `None`，**根本不生成** ANSI 序列（不是"剥离"） |
 | `TERM=dumb` | `is_dumb_terminal` 为真 → `color_system=None` → 不输出任何样式。**这一条压过 `FORCE_COLOR`**（实测 `TERM=dumb` + `FORCE_COLOR=1` 无 ANSI） |
 
-rich **不认** Go 生态的 `CLICOLOR` / `CLICOLOR_FORCE`，需要在 `ui/styles.py` 里补齐（已包含）：
+Rich 不会替项目实施本文件规定的完整优先级。若项目接受 `CLICOLOR` / `CLICOLOR_FORCE`，应在创建 Console 前显式裁决，并确认对 stdout、stderr 分别生效；本文只列策略片段，不附 `ui/styles.py` 实现：
 
 ```python
 def _make_console(stderr: bool = False) -> Console:
