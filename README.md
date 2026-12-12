@@ -5,7 +5,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/masgzy/catppuccin-cli-skill?style=flat-square)](https://github.com/masgzy/catppuccin-cli-skill/stargazers)
 [![GitHub issues](https://img.shields.io/github/issues/masgzy/catppuccin-cli-skill?style=flat-square)](https://github.com/masgzy/catppuccin-cli-skill/issues)
 
-面向编码助手的 Catppuccin CLI 配色 Skill，提供 Python、Go、Rust、POSIX Shell、C、C++ 的终端配色规范与示例，涵盖语义色、TTY 检测、`NO_COLOR`、动态文本处理和依赖选型。
+面向编码助手的 Catppuccin CLI 配色 Skill，提供 Python、Go、Rust、Shell、PowerShell、C/C++、Perl、Ruby、Node.js/TypeScript、Lua 的终端配色规范与示例，涵盖语义色、TTY、`NO_COLOR`、动态文本和依赖选择。
 
 ## 下载
 
@@ -21,8 +21,14 @@
 | Go | [`references/go.md`](catppuccin-cli/references/go.md) | `lipgloss`；需区分 v1 与 v2 的输出行为 |
 | Rust | [`references/rust.md`](catppuccin-cli/references/rust.md) | 官方 `catppuccin` crate 与 `owo-colors` |
 | POSIX Shell | [`references/sh.md`](catppuccin-cli/references/sh.md) | POSIX 内建命令，无运行时第三方依赖 |
+| Bash / Zsh | [`references/bash.md`](catppuccin-cli/references/bash.md) | 内建 `printf` 与 TTY 测试 |
+| PowerShell | [`references/powershell.md`](catppuccin-cli/references/powershell.md) | PowerShell 7.2+ `$PSStyle` |
 | C | [`references/c.md`](catppuccin-cli/references/c.md) | C 标准库与平台 TTY API |
 | C++ | [`references/cpp.md`](catppuccin-cli/references/cpp.md) | 标准库与平台 TTY API；可选 fmt / FTXUI |
+| Perl | [`references/perl.md`](catppuccin-cli/references/perl.md) | Perl 标准库；可复用核心 `Term::ANSIColor` |
+| Ruby | [`references/ruby.md`](catppuccin-cli/references/ruby.md) | 标准库 IO 与 ANSI；已有 gem 时复用 |
+| Node.js / TypeScript | [`references/node.md`](catppuccin-cli/references/node.md) | Node TTY API；已有着色包时复用 |
+| Lua | [`references/lua.md`](catppuccin-cli/references/lua.md) | ANSI 基础输出；TTY 由宿主/适配模块提供 |
 
 ## 安装
 
@@ -56,7 +62,7 @@ Skill 会按语言选择对应的 `references/<language>.md`。它提供实现�
 - 动态文本作为数据传递，不拼入富文本 markup 或 ANSI 控制序列。
 - 未提供官方语言 palette 包时，以 Catppuccin 官方 palette 数据为来源，并注明版本。
 
-Python 的第三方依赖会增加项目环境和部署包的依赖维护；本 Skill 不默认引入 Rich。已有 Rich 时直接复用，没有时先由助手使用提问工具询问选择标准库还是新增 Rich。
+Python、Ruby、Node.js/TypeScript 等运行时依赖会增加项目环境和部署维护成本。本 Skill 优先复用项目已有依赖；没有时，通过提问工具让用户决定标准库实现或新增包，不默认替用户引入依赖。
 
 ## 更新日志
 

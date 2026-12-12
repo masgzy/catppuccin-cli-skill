@@ -1,6 +1,6 @@
 ---
 name: catppuccin-cli
-description: 在为 CLI 程序生成终端配色代码时使用。强制使用 Catppuccin palette 数据源、语义化颜色映射，并正确处理 NO_COLOR / 非 TTY / TERM=dumb 降级。支持 Python、Go、Rust、POSIX Shell、C、C++。
+description: 在为 CLI 程序生成终端配色代码时使用。遵循 Catppuccin palette 来源、语义化颜色、TTY 与 NO_COLOR 降级规则。支持 Python、Go、Rust、POSIX Shell、Bash/Zsh、PowerShell、C、C++、Perl、Ruby、Node.js/TypeScript、Lua。
 ---
 
 # Catppuccin CLI 配色
@@ -36,7 +36,8 @@ description: 在为 CLI 程序生成终端配色代码时使用。强制使用 C
 7. **Go 必须区分 lipgloss 主版本**：
    - v1 `github.com/charmbracelet/lipgloss`：样式自带 renderer，非 TTY 自动输出纯文本。
    - v2 `charm.land/lipgloss/v2`：`Style.Render()` **不感知终端**，必须经 `lipgloss.Writer` / `lipgloss.Fprint` / `colorprofile.NewWriter` 写出，否则管道里会残留 ANSI。v2 已删除 `SetColorProfile`，`lipgloss.AdaptiveColor` 迁到 `charm.land/lipgloss/v2/compat`。
-8. **不要假设第三方库替你处理 `NO_COLOR` 优先级**：rich 的 `no_color` 只剥颜色、保留 bold；`console` / `supports-color` 让 `FORCE_COLOR` 压过 `NO_COLOR`。必须自己保证 `NO_COLOR` 最高优先级。
+8. **不要假设第三方库替你处理 `NO_COLOR` 优先级**：各库的环境变量行为可能不同，应用层按硬约束 3 裁决，并检查实际输出流。
+9. **减少未经用户选择的依赖决策**：Python、Node.js/TypeScript、Ruby 等项目先检查 manifest 与 lockfile；已有满足需求的库时复用。没有时，能调用用户提问工具就先提供“标准库/不新增依赖”和“新增依赖”选项，按用户选择实施。无提问工具且用户未表态时，采用标准库路径并说明，不擅自加包。Bash/Zsh、PowerShell、Perl、Lua 参考中的平台或内置 API 优先于额外依赖；Lua 无 TTY API 时遵循其参考说明询问或默认无色。
 
 ## 语义 → 颜色映射
 
@@ -125,8 +126,14 @@ Rust 注意：`owo_colors::set_override()` 只影响 `if_supports_color(...)` �
 - Go → 读 `references/go.md`
 - Rust → 读 `references/rust.md`
 - POSIX Shell → 读 `references/sh.md`
+- Bash / Zsh → 读 `references/bash.md`
+- PowerShell → 读 `references/powershell.md`
 - C → 读 `references/c.md`
 - C++ → 读 `references/cpp.md`
+- Perl → 读 `references/perl.md`
+- Ruby → 读 `references/ruby.md`
+- Node.js / TypeScript → 读 `references/node.md`
+- Lua → 读 `references/lua.md`
 - 其他语言 → 按本文件硬约束生成，然后提示用户补对应 reference
 
 **只读当前语言那一份 reference**，不要一次读完所有 reference。

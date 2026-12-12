@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-12
+
+### Added
+
+- Bash/Zsh、PowerShell、Perl、Ruby、Node.js/TypeScript 和 Lua 的配色参考文档。
+- 各新增语言的 TTY、颜色优先级、依赖选择和平台注意事项。
+- 为 PowerShell `$PSStyle`、Node TTY、Ruby IO、Perl `Term::ANSIColor`、Bash ANSI quoting 和 Lua 标准 IO 补充官方文档链接。
+
+### Changed
+
+- Skill 语言路由扩展至 12 类语言/运行环境。
+- 统一运行时依赖策略：先检查现有依赖，优先复用；缺少时尽可能通过提问工具征求用户选择。
+- README 语言矩阵与依赖说明同步扩展。
+
 ## [1.1.0] - 2026-12-12
 
 ### Added
@@ -34,7 +48,8 @@
 - 增加 Shields 徽章、安装/使用说明、CC BY 4.0 项目许可和上游 palette 归属说明。
 - 在 GitHub Release 附上可直接安装的 Skill ZIP。
 
-[Unreleased]: https://github.com/masgzy/catppuccin-cli-skill/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/masgzy/catppuccin-cli-skill/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/masgzy/catppuccin-cli-skill/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/masgzy/catppuccin-cli-skill/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/masgzy/catppuccin-cli-skill/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/masgzy/catppuccin-cli-skill/releases/tag/v1.0.0
